@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>药量倒计时</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7fb;color:#222;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;display:flex;justify-content:center;min-height:100vh}
+.wrap{width:min(100%,520px);padding:28px 18px 40px}
+h1{text-align:center;font-size:30px;margin:16px 0 8px}
+.status{text-align:center;font-size:14px;color:#777;margin-bottom:22px;min-height:22px}
+.card,.edit{background:#fff;border-radius:22px;padding:25px 18px;margin-bottom:18px;box-shadow:0 6px 22px rgba(0,0,0,.06)}
+.card{text-align:center}
+.line{font-size:25px;font-weight:700;line-height:1.5}
+.num{display:inline-flex;min-width:90px;justify-content:center;padding:4px 12px;margin:0 6px;border-radius:14px;background:#eef3ff;color:#2457d6;font-size:36px}
+.sub{margin-top:10px;color:#777;font-size:14px}
+.row{display:grid;grid-template-columns:1fr 115px;gap:12px;align-items:center;margin:12px 0;font-size:17px}
+input{width:100%;font-size:20px;padding:12px 10px;border:1px solid #d8deea;border-radius:12px;text-align:center}
+button{width:100%;border:0;border-radius:14px;padding:14px 16px;font-size:18px;font-weight:700;margin-top:14px}
+.save{background:#2457d6;color:#fff}
+.refresh{background:#eef1f6;color:#555}
+.note{color:#777;font-size:13px;line-height:1.6;margin-top:16px;text-align:center}
+</style>
+</head>
+<body>
+<main class="wrap">
+<h1>药量倒计时</h1>
+<div id="status" class="status">正在连接云端…</div>
+
+<section class="card">
+<div class="line">还有 <span id="daysLeft" class="num">--</span> 天的药</div>
+<div class="sub">每天上午 10:00 自动减 1 天</div>
+</section>
+
+<section class="card">
+<div class="line">还剩 <span id="pillsLeft" class="num">--</span> 片</div>
+<div class="sub">每天上午 10:00 自动更新剩余片数</div>
+</section>
+
+<section class="edit">
+<div class="row"><label>现在还有多少天：</label><input id="daysInput" type="number" inputmode="numeric" min="0" step="1"></div>
+<div class="row"><label>现在还剩多少片：</label><input id="pillsInput" type="number" inputmode="numeric" min="0" step="1"></div>
+<button class="save" id="saveBtn">保存到云端</button>
+<button class="refresh" id="refreshBtn">从云端刷新</button>
+<div class="note">任意设备打开同一个网址都会读取同一份数据。<br>
+每天上午 10:00 更新：天数 −1；药片按 10 → 8 → 6 → 4 → 2 → 10 更新。</div>
+</section>
+</main>
+
+<script>
+const URL = 'https://kbufgbyvwdavymrtprtp.supabase.co';
+const KEY = 'sb_publishable_f3sJdXME-_QIqNi-hm_PFw_Db00j0XX';
+const headers = {'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};
+const $ = id => document.getElementById(id);
+
+function todayKey(){
+ const d = new Date();
+ d.setHours(d.getHours() - 10);
+ const y=d.getFullYear();
+ const m=String(d.getMonth()+1).padStart(2,'0');
+ const day=String(d.getDate()).padStart(2,'0');
+ return `${y}-${m}-${day}`;
+}
+
+function utc(k){const [y,m,d]=k.split('-').map(Number);return Date.UTC(y,m-1,d)}
+function elapsed(start){return Math.max(0,Math.floor((utc(todayKey())-utc(start))/86400000))}
+
+function show(row){
+ const e=elapsed(row.start_date);
+ const d=Math.max(0,row.start_days-e);
+
+ const startPills = Number(row.start_pills);
+ let p;
+ if ([10,8,6,4,2].includes(startPills)) {
+   const cycle=[10,8,6,4,2];
+   const startIndex=cycle.indexOf(startPills);
+   p=cycle[(startIndex+e)%cycle.length];
+ } else {
+   const raw=startPills-e*2;
+   if(raw>=2){
+     p=raw;
+   } else {
+     const stepsTo2=Math.max(0,Math.ceil((startPills-2)/2));
+     const extra=Math.max(0,e-stepsTo2);
+     const cycle=[2,10,8,6,4];
+     p=cycle[extra%cycle.length];
+   }
+ }
+
+ $('daysLeft').textContent=d;
+ $('pillsLeft').textContent=p;
+ $('daysInput').value=d;
+ $('pillsInput').value=p;
+}
+
+async function load(){
+ $('status').textContent='正在同步…';
+ try{
+  const r=await fetch(URL+'/rest/v1/medicine_counter?id=eq.1&select=*',{headers});
+  if(!r.ok) throw new Error(await r.text());
+  const a=await r.json();
+  if(a[0]) show(a[0]);
+  $('status').textContent='☁️ 云端已同步 · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ }catch(e){
+  $('status').textContent='⚠️ 云端连接失败，请检查网络后刷新';
+ }
+}
+
+async function save(){
+ const d=Math.floor(Number($('daysInput').value));
+ const p=Math.floor(Number($('pillsInput').value));
+ if(!Number.isFinite(d)||!Number.isFinite(p)||d<0||p<0){alert('请填写正确的数字');return}
+ $('status').textContent='正在保存到云端…';
+ try{
+  const r=await fetch(URL+'/rest/v1/medicine_counter?id=eq.1',{
+   method:'PATCH',
+   headers:{...headers,'Prefer':'return=representation'},
+   body:JSON.stringify({
+     start_date:todayKey(),
+     start_days:d,
+     start_pills:p,
+     updated_at:new Date().toISOString()
+   })
+  });
+  if(!r.ok) throw new Error(await r.text());
+  const a=await r.json();
+  if(a[0]) show(a[0]);
+  $('status').textContent='✅ 已保存并同步到云端';
+ }catch(e){
+  $('status').textContent='⚠️ 保存失败，请重试';
+ }
+}
+
+$('saveBtn').onclick=save;
+$('refreshBtn').onclick=load;
+window.addEventListener('focus',load);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+setInterval(load,60*1000);
+load();
+</script>
+</body>
+</html>
