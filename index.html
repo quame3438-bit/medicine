@@ -27,38 +27,36 @@ button{width:100%;border:0;border-radius:14px;padding:14px 16px;font-size:18px;f
 <body>
 <main class="wrap">
 <h1>药量倒计时</h1>
-<div id="status" class="status">正在连接云端…</div>
+<div id="status" class="status">数据仅保存在本机</div>
 
 <section class="card">
 <div class="line">还有 <span id="daysLeft" class="num">--</span> 天的药</div>
-<div class="sub">每天上午 10:00 自动减 1 天</div>
+<div class="sub">每天上午 9:55 自动减 1 天</div>
 </section>
 
 <section class="card">
 <div class="line">还剩 <span id="pillsLeft" class="num">--</span> 片</div>
-<div class="sub">每天上午 10:00 自动更新剩余片数</div>
+<div class="sub">每天上午 9:55 自动更新剩余片数</div>
 </section>
 
 <section class="edit">
 <div class="row"><label>现在还有多少天：</label><input id="daysInput" type="number" inputmode="numeric" min="0" step="1"></div>
 <div class="row"><label>现在还剩多少片：</label><input id="pillsInput" type="number" inputmode="numeric" min="0" step="1"></div>
-<button class="save" id="saveBtn">保存到云端</button>
-<button class="refresh" id="refreshBtn">从云端刷新</button>
-<div class="note">任意设备打开同一个网址都会读取同一份数据。<br>
-每天上午 10:00 更新：天数 −1；药片按 10 → 8 → 6 → 4 → 2 → 10 更新。</div>
+<button class="save" id="saveBtn">保存数据</button>
+<button class="refresh" id="refreshBtn">刷新显示</button>
+<div class="note">数据保存在当前浏览器中，不会上传云端。<br>
+每天上午 9:55 更新：天数 −1；药片按 10 → 8 → 6 → 4 → 2 → 10 更新。</div>
 </section>
 </main>
 
 <script>
-const URL = 'https://kbufgbyvwdavymrtprtp.supabase.co';
-const KEY = 'sb_publishable_f3sJdXME-_QIqNi-hm_PFw_Db00j0XX';
-const headers = {'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};
+const STORAGE_KEY = 'medicine_counter_local_v1';
 const $ = id => document.getElementById(id);
 
 function todayKey(){
  const now = new Date();
  const boundary = new Date(now);
- boundary.setHours(10,0,0,0);
+ boundary.setHours(9,55,0,0);
  if (now < boundary) boundary.setDate(boundary.getDate() - 1);
  const y=boundary.getFullYear();
  const m=String(boundary.getMonth()+1).padStart(2,'0');
@@ -97,49 +95,29 @@ function show(row){
  $('pillsInput').value=p;
 }
 
-async function load(){
- $('status').textContent='正在同步…';
- try{
-  const r=await fetch(URL+'/rest/v1/medicine_counter?id=eq.1&select=*',{headers});
-  if(!r.ok) throw new Error(await r.text());
-  const a=await r.json();
-  if(a[0]) show(a[0]);
-  $('status').textContent='☁️ 云端已同步 · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
- }catch(e){
-  $('status').textContent='⚠️ 云端连接失败，请检查网络后刷新';
- }
+function load(){
+  try {
+    const saved=localStorage.getItem(STORAGE_KEY);
+    if(saved){show(JSON.parse(saved));$('status').textContent='✅ 本机数据已加载';}
+    else {$('status').textContent='请填写初始天数和片数，然后保存';}
+  } catch(e){$('status').textContent='⚠️ 本机数据读取失败';}
 }
-
-async function save(){
- const d=Math.floor(Number($('daysInput').value));
- const p=Math.floor(Number($('pillsInput').value));
- if(!Number.isFinite(d)||!Number.isFinite(p)||d<0||p<0){alert('请填写正确的数字');return}
- $('status').textContent='正在保存到云端…';
- try{
-  const r=await fetch(URL+'/rest/v1/medicine_counter?id=eq.1',{
-   method:'PATCH',
-   headers:{...headers,'Prefer':'return=representation'},
-   body:JSON.stringify({
-     start_date:todayKey(),
-     start_days:d,
-     start_pills:p,
-     updated_at:new Date().toISOString()
-   })
-  });
-  if(!r.ok) throw new Error(await r.text());
-  const a=await r.json();
-  if(a[0]) show(a[0]);
-  $('status').textContent='✅ 已保存并同步到云端';
- }catch(e){
-  $('status').textContent='⚠️ 保存失败，请重试';
- }
+function save(){
+  const daysText=$('daysInput').value.trim(), pillsText=$('pillsInput').value.trim();
+  const d=Number(daysText), p=Number(pillsText);
+  if(!daysText||!pillsText||!Number.isInteger(d)||!Number.isInteger(p)||d<0||p<0){alert('请填写正确的非负整数');return;}
+  const row={start_date:todayKey(),start_days:d,start_pills:p};
+  try {
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(row));
+    show(row);
+    $('status').textContent='✅ 已保存到本机';
+  }catch(e){$('status').textContent='⚠️ 本机保存失败，请检查浏览器存储设置';}
 }
-
 $('saveBtn').onclick=save;
 $('refreshBtn').onclick=load;
 window.addEventListener('focus',load);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
-setInterval(load,60*1000);
+setInterval(load,10*1000);
 load();
 </script>
 </body>
