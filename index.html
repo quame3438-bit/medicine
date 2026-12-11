@@ -15,6 +15,7 @@ h1{text-align:center;font-size:30px;margin:16px 0 8px}
 .card{text-align:center}
 .line{font-size:25px;font-weight:700;line-height:1.5}
 .num{display:inline-flex;min-width:90px;justify-content:center;padding:4px 12px;margin:0 6px;border-radius:14px;background:#eef3ff;color:#2457d6;font-size:36px}
+.buy-date{margin-top:14px;padding-top:14px;border-top:1px solid #eef1f6;font-size:23px;font-weight:700;color:#2457d6}
 .sub{margin-top:10px;color:#777;font-size:14px}
 .row{display:grid;grid-template-columns:1fr 115px;gap:12px;align-items:center;margin:12px 0;font-size:17px}
 input{width:100%;font-size:20px;padding:12px 10px;border:1px solid #d8deea;border-radius:12px;text-align:center}
@@ -22,6 +23,7 @@ button{width:100%;border:0;border-radius:14px;padding:14px 16px;font-size:18px;f
 .save{background:#2457d6;color:#fff}
 .refresh{background:#eef1f6;color:#555}
 .note{color:#777;font-size:13px;line-height:1.6;margin-top:16px;text-align:center}
+.date-edit{position:relative;display:inline-block;cursor:pointer}.date-edit input{position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer}.date-hint{font-size:13px;color:#777;font-weight:400;margin-top:6px}
 </style>
 </head>
 <body>
@@ -30,13 +32,14 @@ button{width:100%;border:0;border-radius:14px;padding:14px 16px;font-size:18px;f
 <div id="status" class="status">数据仅保存在本机</div>
 
 <section class="card">
-<div class="line">还有 <span id="daysLeft" class="num">--</span> 天的药</div>
-<div class="sub">每天上午 9:55 自动减 1 天</div>
+<div class="line">还剩 <span id="pillsLeft" class="num">--</span> 片</div>
+<div class="sub">每天上午 9:55 自动更新剩余片数</div>
 </section>
 
 <section class="card">
-<div class="line">还剩 <span id="pillsLeft" class="num">--</span> 片</div>
-<div class="sub">每天上午 9:55 自动更新剩余片数</div>
+<div class="line">还有 <span id="daysLeft" class="num">--</span> 天的药</div>
+<div class="sub">每天上午 9:55 自动减 1 天</div>
+<div class="buy-date"><label class="date-edit"><span id="buyDate">--月--日</span> 买药 ✎<input id="buyDateInput" type="date" aria-label="修改买药日期"></label><div class="date-hint">点击日期手动修改</div></div>
 </section>
 
 <section class="edit">
@@ -90,6 +93,10 @@ function show(row){
  }
 
  $('daysLeft').textContent=d;
+ const manual = localStorage.getItem(STORAGE_KEY+'_buy_date');
+ const buy = new Date(manual ? utc(manual) : utc(todayKey()) + d * 86400000);
+ if(document.activeElement !== $('buyDateInput')) $('buyDateInput').value = buy.toISOString().slice(0,10);
+ $('buyDate').textContent = `${buy.getUTCMonth()+1}月${buy.getUTCDate()}日`;
  $('pillsLeft').textContent=p;
  $('daysInput').value=d;
  $('pillsInput').value=p;
@@ -113,6 +120,11 @@ function save(){
     $('status').textContent='✅ 已保存到本机';
   }catch(e){$('status').textContent='⚠️ 本机保存失败，请检查浏览器存储设置';}
 }
+$('buyDateInput').addEventListener('change',()=>{
+ const value=$('buyDateInput').value;
+ if(!value)return;
+ try{localStorage.setItem(STORAGE_KEY+'_buy_date',value); const buy=new Date(utc(value)); $('buyDate').textContent=`${buy.getUTCMonth()+1}月${buy.getUTCDate()}日`; load();}catch(e){alert('日期保存失败');}
+});
 $('saveBtn').onclick=save;
 $('refreshBtn').onclick=load;
 window.addEventListener('focus',load);
